@@ -12,6 +12,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Kalau source di-upload sebagai source.zip, extract dulu
+      - name: Extract source.zip
+        run: |
+          if [ -f source.zip ]; then
+            unzip -q -o source.zip
+            echo "source.zip di-extract"
+          fi
+
       # Folder submodule di zip kosong, jadi di-clone manual
       - name: Clone dependencies
         run: |
@@ -39,19 +47,30 @@ jobs:
           distribution: temurin
           java-version: 8
 
-      - name: Prepare Gradle
-        working-directory: Android
+      - name: Find Gradle project
         run: |
+          echo "Isi repo:"; ls -la
+          G=$(find . -name gradlew -not -path "./.git/*" | head -n 1)
+          if [ -z "$G" ]; then
+            echo "::error::gradlew tidak ditemukan di repo. Folder Android/ belum ter-upload?"
+            exit 1
+          fi
+          echo "GRADLE_DIR=$(dirname "$G")" >> "$GITHUB_ENV"
+
+      - name: Prepare Gradle
+        run: |
+          cd "$GRADLE_DIR"
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           echo "ndk.dir=$ANDROID_HOME/ndk/21.4.7075529" >> local.properties
           sed -i 's/jcenter()/jcenter()\n        mavenCentral()/' build.gradle
           chmod +x gradlew
 
       - name: Build debug APK
-        working-directory: Android
-        run: ./gradlew assembleDebug --stacktrace
+        run: |
+          cd "$GRADLE_DIR"
+          ./gradlew assembleDebug --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:
           name: csmoe-debug-apk
-          path: Android/app/build/outputs/apk/debug/*.apk
+          path: "**/build/outputs/apk/debug/*.apk"
